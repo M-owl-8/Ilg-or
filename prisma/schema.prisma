@@ -1,0 +1,757 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  HEAD_MENTOR
+  SUB_MENTOR
+  DEVELOPER
+  CLIENT
+}
+
+enum DeveloperLevel {
+  INTERN
+  JUNIOR
+  MID
+  SENIOR
+  LEAD
+}
+
+enum RegionCode {
+  TASHKENT_CITY
+  TASHKENT_REGION
+  SAMARKAND
+  BUKHARA
+  NAVOI
+  KASHKADARYA
+  SURKHANDARYA
+  JIZZAKH
+  SIRDARYA
+  FERGANA
+  ANDIJAN
+  NAMANGAN
+  KHOREZM
+  KARAKALPAKSTAN
+}
+
+enum ProjectType {
+  SAAS
+  MOBILE_APP
+  WEBSITE
+  PORTAL
+  MULTI_PLATFORM
+}
+
+enum ProjectStatus {
+  DRAFT
+  PUBLISHED
+  MATCHING
+  NEGOTIATION
+  IN_PROGRESS
+  REVIEW
+  REVISION
+  COMPLETED
+  CANCELLED
+}
+
+enum NegotiationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COUNTERED
+}
+
+enum RatingType {
+  CLIENT_TO_DEVELOPER
+  DEVELOPER_TO_CLIENT
+  MENTOR_TO_DEVELOPER
+}
+
+enum SectionType {
+  KNOWLEDGE
+  LEARNING_PATH
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PostType {
+  POST
+  ACHIEVEMENT
+}
+
+enum GroupType {
+  TOPIC
+  REGION
+}
+
+enum GroupPrivacy {
+  PUBLIC
+  PRIVATE
+}
+
+enum GroupMemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+  PROJECT
+}
+
+enum ServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ServiceRequestStatus {
+  PENDING
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+}
+
+enum CrossRegionRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+}
+
+enum PromotionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ─── Core Models ──────────────────────────────────────────────────────────────
+
+model Region {
+  id          String     @id @default(cuid())
+  name        String
+  code        RegionCode @unique
+  description String?
+  createdAt   DateTime   @default(now())
+
+  users           User[]
+  projects        Project[]
+  mentorTeam      MentorTeam?
+  crossRegionFrom CrossRegionRequest[] @relation("FromRegion")
+  crossRegionTo   CrossRegionRequest[] @relation("ToRegion")
+
+  @@map("regions")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String?         @unique
+  phone        String?         @unique
+  passwordHash String?
+  name         String
+  role         Role
+  regionId     String?
+  avatar       String?
+  bio          String?
+  githubUrl    String?
+  level        DeveloperLevel? // DEVELOPER only
+  canOffer     Boolean         @default(false)
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  region Region? @relation(fields: [regionId], references: [id])
+
+  clientProjects    Project[]  @relation("ClientProjects")
+  developerProjects Project[]  @relation("DeveloperProjects")
+  mentorProjects    Project[]  @relation("MentorProjects")
+
+  ledTeam         MentorTeam?        @relation("HeadMentor")
+  teamMemberships MentorTeamMember[]
+
+  ratingsGiven    Rating[] @relation("RatingsGiven")
+  ratingsReceived Rating[] @relation("RatingsReceived")
+
+  metrics             DeveloperMetrics?
+  assessmentsGiven    MentorAssessment[] @relation("AssessmentsGiven")
+  assessmentsReceived MentorAssessment[] @relation("AssessmentsReceived")
+  promotionRequests   PromotionRequest[]
+
+  authoredSections Section[]
+  authoredArticles Article[]
+  comments         Comment[]
+  learningProgress LearningProgress[]
+
+  posts        Post[]
+  postLikes    PostLike[]
+  postComments PostComment[]
+  following    Follow[]      @relation("Follower")
+  followers    Follow[]      @relation("Following")
+  groupsCreated    Group[]
+  groupMemberships GroupMember[]
+
+  conversationMemberships ConversationMember[]
+  messagesSent            Message[]
+
+  servicesOffered Service[]
+  serviceRequests ServiceRequest[]
+
+  notifications Notification[]
+
+  portfolio    Portfolio[]
+  certificates Certificate[]
+
+  crossRegionRequests CrossRegionRequest[]
+  deadlineProposals   DeadlineNegotiation[]
+  statusChanges       ProjectStatusLog[]
+
+  accounts Account[]
+  sessions Session[]
+
+  @@map("users")
+}
+
+// ─── Auth (NextAuth v5) ───────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─── Mentor System ────────────────────────────────────────────────────────────
+
+model MentorTeam {
+  id           String @id @default(cuid())
+  regionId     String @unique
+  headMentorId String @unique
+  createdAt    DateTime @default(now())
+
+  region     Region           @relation(fields: [regionId], references: [id])
+  headMentor User             @relation("HeadMentor", fields: [headMentorId], references: [id])
+  members    MentorTeamMember[]
+
+  @@map("mentor_teams")
+}
+
+model MentorTeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  userId   String
+  joinedAt DateTime @default(now())
+
+  team MentorTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id])
+
+  @@unique([teamId, userId])
+  @@map("mentor_team_members")
+}
+
+// ─── Projects ─────────────────────────────────────────────────────────────────
+
+model Project {
+  id                String        @id @default(cuid())
+  clientId          String
+  regionId          String
+  title             String
+  description       String?
+  type              ProjectType
+  features          Json          @default("[]")
+  status            ProjectStatus @default(DRAFT)
+  estimatedPriceMin Float?
+  estimatedPriceMax Float?
+  finalPrice        Float?
+  deadline          DateTime?
+  progress          Int           @default(0)
+  developerId       String?
+  mentorId          String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  client    User   @relation("ClientProjects", fields: [clientId], references: [id])
+  region    Region @relation(fields: [regionId], references: [id])
+  developer User?  @relation("DeveloperProjects", fields: [developerId], references: [id])
+  mentor    User?  @relation("MentorProjects", fields: [mentorId], references: [id])
+
+  wizardData           ProjectWizardData?
+  deadlineNegotiations DeadlineNegotiation[]
+  statusLogs           ProjectStatusLog[]
+  ratings              Rating[]
+  conversation         Conversation?
+
+  @@map("projects")
+}
+
+model ProjectWizardData {
+  id             String @id @default(cuid())
+  projectId      String @unique
+  step1          Json?
+  step2          Json?
+  step3          Json?
+  step4          Json?
+  step5          Json?
+  step6          Json?
+  step7          Json?
+  completedSteps Int    @default(0)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_wizard_data")
+}
+
+model DeadlineNegotiation {
+  id           String            @id @default(cuid())
+  projectId    String
+  proposedById String
+  proposedDate DateTime
+  status       NegotiationStatus @default(PENDING)
+  note         String?
+  createdAt    DateTime          @default(now())
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  proposedBy User    @relation(fields: [proposedById], references: [id])
+
+  @@map("deadline_negotiations")
+}
+
+model ProjectStatusLog {
+  id          String         @id @default(cuid())
+  projectId   String
+  fromStatus  ProjectStatus?
+  toStatus    ProjectStatus
+  changedById String
+  note        String?
+  createdAt   DateTime       @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  changedBy User    @relation(fields: [changedById], references: [id])
+
+  @@map("project_status_logs")
+}
+
+// ─── Ratings & Growth ─────────────────────────────────────────────────────────
+
+model Rating {
+  id         String     @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  projectId  String
+  score      Float
+  comment    String?
+  categories Json?
+  type       RatingType
+  createdAt  DateTime   @default(now())
+
+  fromUser User    @relation("RatingsGiven", fields: [fromUserId], references: [id])
+  toUser   User    @relation("RatingsReceived", fields: [toUserId], references: [id])
+  project  Project @relation(fields: [projectId], references: [id])
+
+  @@unique([fromUserId, projectId, type])
+  @@map("ratings")
+}
+
+model DeveloperMetrics {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  completedProjects Int      @default(0)
+  onTimePercent     Float    @default(0)
+  avgClientRating   Float    @default(0)
+  avgMentorScore    Float    @default(0)
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("developer_metrics")
+}
+
+model MentorAssessment {
+  id                 String   @id @default(cuid())
+  mentorId           String
+  developerId        String
+  period             String
+  scores             Json
+  notes              String?
+  recommendPromotion Boolean  @default(false)
+  goalsForNext       String?
+  createdAt          DateTime @default(now())
+
+  mentor    User @relation("AssessmentsGiven", fields: [mentorId], references: [id])
+  developer User @relation("AssessmentsReceived", fields: [developerId], references: [id])
+
+  @@map("mentor_assessments")
+}
+
+model PromotionRequest {
+  id            String          @id @default(cuid())
+  developerId   String
+  fromLevel     DeveloperLevel
+  toLevel       DeveloperLevel
+  requestedById String
+  approvedById  String?
+  status        PromotionStatus @default(PENDING)
+  justification String
+  createdAt     DateTime        @default(now())
+  resolvedAt    DateTime?
+
+  developer User @relation(fields: [developerId], references: [id])
+
+  @@map("promotion_requests")
+}
+
+// ─── Knowledge & Content ──────────────────────────────────────────────────────
+
+model Section {
+  id        String      @id @default(cuid())
+  parentId  String?
+  title     Json
+  slug      String      @unique
+  content   Json?
+  order     Int         @default(0)
+  type      SectionType @default(KNOWLEDGE)
+  authorId  String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  parent   Section?  @relation("SectionChildren", fields: [parentId], references: [id])
+  children Section[] @relation("SectionChildren")
+  author   User?     @relation(fields: [authorId], references: [id])
+
+  learningProgress LearningProgress[]
+
+  @@map("sections")
+}
+
+model LearningProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  sectionId   String
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sectionId])
+  @@map("learning_progress")
+}
+
+model Article {
+  id          String        @id @default(cuid())
+  title       Json
+  slug        String        @unique
+  body        Json
+  coverImage  String?
+  authorId    String
+  category    String
+  tags        Json          @default("[]")
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  author   User      @relation(fields: [authorId], references: [id])
+  comments Comment[]
+
+  @@map("articles")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  articleId String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@map("comments")
+}
+
+// ─── Social ───────────────────────────────────────────────────────────────────
+
+model Post {
+  id        String   @id @default(cuid())
+  authorId  String
+  content   String
+  images    Json     @default("[]")
+  type      PostType @default(POST)
+  createdAt DateTime @default(now())
+
+  author   User          @relation(fields: [authorId], references: [id])
+  likes    PostLike[]
+  comments PostComment[]
+
+  @@map("posts")
+}
+
+model PostLike {
+  id     String @id @default(cuid())
+  postId String
+  userId String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([postId, userId])
+  @@map("post_likes")
+}
+
+model PostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("post_comments")
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id])
+  following User @relation("Following", fields: [followingId], references: [id])
+
+  @@unique([followerId, followingId])
+  @@map("follows")
+}
+
+model Group {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  createdById String
+  type        GroupType    @default(TOPIC)
+  privacy     GroupPrivacy @default(PUBLIC)
+  createdAt   DateTime     @default(now())
+
+  creator      User          @relation(fields: [createdById], references: [id])
+  members      GroupMember[]
+  conversation Conversation?
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id       String          @id @default(cuid())
+  groupId  String
+  userId   String
+  role     GroupMemberRole @default(MEMBER)
+  joinedAt DateTime        @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+// ─── Communication ────────────────────────────────────────────────────────────
+
+model Conversation {
+  id        String           @id @default(cuid())
+  type      ConversationType
+  projectId String?          @unique
+  groupId   String?          @unique
+  createdAt DateTime         @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  group   Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@unique([conversationId, userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  attachments    Json     @default("[]")
+  readBy         Json     @default("[]")
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+// ─── Services ─────────────────────────────────────────────────────────────────
+
+model Service {
+  id          String        @id @default(cuid())
+  providerId  String
+  title       String
+  description String
+  category    String
+  price       Float
+  status      ServiceStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  provider User             @relation(fields: [providerId], references: [id])
+  requests ServiceRequest[]
+
+  @@map("services")
+}
+
+model ServiceRequest {
+  id          String               @id @default(cuid())
+  serviceId   String
+  requesterId String
+  status      ServiceRequestStatus @default(PENDING)
+  note        String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  service   Service @relation(fields: [serviceId], references: [id])
+  requester User    @relation(fields: [requesterId], references: [id])
+
+  @@map("service_requests")
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  read      Boolean             @default(false)
+  data      Json?
+  channel   NotificationChannel @default(IN_APP)
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// ─── Developer Profile ────────────────────────────────────────────────────────
+
+model Portfolio {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  images      Json     @default("[]")
+  projectUrl  String?
+  githubUrl   String?
+  techTags    Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("portfolio")
+}
+
+model Certificate {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  issuedBy  String?
+  issuedAt  DateTime?
+  imageUrl  String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("certificates")
+}
+
+// ─── Cross-Region ─────────────────────────────────────────────────────────────
+
+model CrossRegionRequest {
+  id            String                   @id @default(cuid())
+  fromRegionId  String
+  toRegionId    String
+  requestedById String
+  skillsNeeded  Json
+  projectBrief  String
+  urgency       String
+  status        CrossRegionRequestStatus @default(PENDING)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  fromRegion  Region @relation("FromRegion", fields: [fromRegionId], references: [id])
+  toRegion    Region @relation("ToRegion", fields: [toRegionId], references: [id])
+  requestedBy User   @relation(fields: [requestedById], references: [id])
+
+  @@map("cross_region_requests")
+}
