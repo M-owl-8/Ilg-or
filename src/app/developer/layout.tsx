@@ -12,11 +12,13 @@ import {
   Bell,
   User,
   Settings,
+  Rss,
 } from "lucide-react";
 
 const navItems = [
   { href: "/developer/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/developer/feed", label: "Lenta", icon: Newspaper },
+  { href: "/developer/feed", label: "Yangiliklar", icon: Newspaper },
+  { href: "/developer/social", label: "Jamiyat", icon: Rss },
   { href: "/developer/projects", label: "Loyihalarim", icon: FolderOpen },
   { href: "/developer/learning", label: "O'rganish", icon: BookOpen },
   { href: "/developer/community/groups", label: "Guruhlar", icon: Users },
