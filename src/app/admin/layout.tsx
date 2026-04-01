@@ -12,12 +12,14 @@ import {
   BarChart3,
   Bell,
   Settings,
+  TrendingUp,
 } from "lucide-react";
 
 const navItems = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/regions", label: "Viloyatlar", icon: Globe },
   { href: "/admin/users", label: "Foydalanuvchilar", icon: Users },
+  { href: "/admin/promotions", label: "Darajalar", icon: TrendingUp },
   { href: "/admin/projects", label: "Loyihalar", icon: FolderOpen },
   { href: "/admin/news", label: "Yangiliklar", icon: Newspaper },
   { href: "/admin/knowledge", label: "Bilimlar bazasi", icon: BookOpen },
