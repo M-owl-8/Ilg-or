@@ -221,6 +221,7 @@ model User {
   crossRegionRequests CrossRegionRequest[]
   deadlineProposals   DeadlineNegotiation[]
   statusChanges       ProjectStatusLog[]
+  projectInterests    ProjectInterest[]
 
   accounts Account[]
   sessions Session[]
@@ -328,6 +329,7 @@ model Project {
   deadlineNegotiations DeadlineNegotiation[]
   statusLogs           ProjectStatusLog[]
   ratings              Rating[]
+  interests            ProjectInterest[]
   conversation         Conversation?
 
   @@map("projects")
@@ -378,6 +380,20 @@ model ProjectStatusLog {
   changedBy User    @relation(fields: [changedById], references: [id])
 
   @@map("project_status_logs")
+}
+
+model ProjectInterest {
+  id          String   @id @default(cuid())
+  projectId   String
+  developerId String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  developer User    @relation(fields: [developerId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, developerId])
+  @@map("project_interests")
 }
 
 // ─── Ratings & Growth ─────────────────────────────────────────────────────────
